@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""lua.py — fase da Lua, signo lunar e signo solar. Só stdlib.
+"""astra.py — fase da Lua, signo lunar e signo solar. Só stdlib.
 
 Base: Meeus, "Astronomical Algorithms" — cap. 49 (fases, precisão ~1 min)
 e cap. 25 (longitudes eclípticas).
 
-  python3 lua.py agora
-  python3 lua.py fase 2027-03-04
-  python3 lua.py signo 2027-03-04
-  python3 lua.py proximas 6
-  python3 lua.py periodo 2027-01-01 2027-12-31
+  python3 astra.py agora
+  python3 astra.py fase 2027-03-04
+  python3 astra.py signo 2027-03-04
+  python3 astra.py proximas 6
+  python3 astra.py periodo 2027-01-01 2027-12-31
 
-Todo comando aceita --json.
+Todo comando aceita --json, e --tz aceita um fuso IANA (ex.: --tz Europe/Lisbon).
 
 Como biblioteca:
 
-  from lua import phases, snapshot, moon_lon, sign_of
+  from astra import phases, snapshot, moon_lon, sign_of
   snapshot(datetime.datetime.now(datetime.timezone.utc))
 """
 from __future__ import annotations
@@ -28,11 +28,19 @@ import sys
 from dataclasses import asdict, dataclass
 from zoneinfo import ZoneInfo
 
-def _default_tz() -> ZoneInfo:
-    """Fuso: $LUA_TZ se definido, senão o fuso local do sistema."""
-    name = os.environ.get("LUA_TZ")
-    if name:
+def resolve_tz(name: str | None = None) -> ZoneInfo:
+    """ZoneInfo a partir de um nome IANA; erro claro se o nome não existir."""
+    try:
         return ZoneInfo(name)
+    except Exception:
+        raise SystemExit(f"fuso inválido: {name!r} (use um nome IANA, ex.: Europe/Lisbon)")
+
+
+def _default_tz() -> ZoneInfo:
+    """Fuso: $ASTRA_TZ se definido, senão o fuso local do sistema."""
+    name = os.environ.get("ASTRA_TZ") or os.environ.get("LUA_TZ")
+    if name:
+        return resolve_tz(name)
     local = dt.datetime.now().astimezone().tzinfo
     try:
         return ZoneInfo(str(local))
@@ -72,8 +80,9 @@ def julian_day(when: dt.datetime) -> float:
     return when.timestamp() / 86400.0 + UNIX_EPOCH_JD
 
 
-def dt_from_jd(jd: float, tz: ZoneInfo = TZ) -> dt.datetime:
-    return dt.datetime.fromtimestamp((jd - UNIX_EPOCH_JD) * 86400.0, dt.timezone.utc).astimezone(tz)
+def dt_from_jd(jd: float, tz: ZoneInfo | None = None) -> dt.datetime:
+    utc = dt.datetime.fromtimestamp((jd - UNIX_EPOCH_JD) * 86400.0, dt.timezone.utc)
+    return utc.astimezone(tz or TZ)
 
 
 # ---------- efemérides ----------
@@ -230,8 +239,9 @@ def snapshot(when: dt.datetime) -> dict:
     }
 
 
-def phases(start: dt.datetime, end: dt.datetime, tz: ZoneInfo = TZ) -> list[Phase]:
+def phases(start: dt.datetime, end: dt.datetime, tz: ZoneInfo | None = None) -> list[Phase]:
     """Todas as 4 fases exatas num intervalo."""
+    tz = tz or TZ
     k0 = math.floor((julian_day(start) - 2451550.09766) / SYNODIC) - 1
     k1 = math.ceil((julian_day(end) - 2451550.09766) / SYNODIC) + 1
     out: list[Phase] = []
@@ -245,7 +255,9 @@ def phases(start: dt.datetime, end: dt.datetime, tz: ZoneInfo = TZ) -> list[Phas
     return out
 
 
-def next_phases(count: int = 6, start: dt.datetime | None = None, tz: ZoneInfo = TZ) -> list[Phase]:
+def next_phases(count: int = 6, start: dt.datetime | None = None,
+                tz: ZoneInfo | None = None) -> list[Phase]:
+    tz = tz or TZ
     start = start or dt.datetime.now(tz)
     return phases(start, start + dt.timedelta(days=45), tz)[:count]
 
@@ -286,7 +298,8 @@ def moon_sign_day(day: dt.datetime) -> dict:
 
 
 # ---------- entrada ----------
-def parse_when(s: str, hour: int | None = 12, tz: ZoneInfo = TZ) -> dt.datetime:
+def parse_when(s: str, hour: int | None = 12, tz: ZoneInfo | None = None) -> dt.datetime:
+    tz = tz or TZ
     now = dt.datetime.now(tz)
     key = s.strip().lower()
     if key in ("agora", "now"):
@@ -319,34 +332,45 @@ def fmt(when: dt.datetime) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Fase da Lua, signo lunar e solar (Meeus, stdlib)")
     ap.add_argument("--json", action="store_true", help="saída em JSON")
+    ap.add_argument("--tz", default=None,
+                    help="fuso IANA de entrada e saída (default: $ASTRA_TZ, $LUA_TZ ou o local)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     # --json também depois do subcomando (default SUPPRESS: não sobrescreve o global)
     json_opt = dict(action="store_true", default=argparse.SUPPRESS, help="saída em JSON")
+    tz_opt = dict(default=argparse.SUPPRESS, help="fuso IANA (ex.: Europe/Lisbon)")
 
     agora = sub.add_parser("agora", help="fase e signos neste momento")
     agora.add_argument("--json", **json_opt)
+    agora.add_argument("--tz", **tz_opt)
 
     p_fase = sub.add_parser("fase", help="fase da lua numa data")
     p_fase.add_argument("--json", **json_opt)
+    p_fase.add_argument("--tz", **tz_opt)
     p_fase.add_argument("data")
     p_fase.add_argument("--hora", type=int, default=12)
 
     p_sig = sub.add_parser("signo", help="signo da lua (e do sol) numa data")
     p_sig.add_argument("--json", **json_opt)
+    p_sig.add_argument("--tz", **tz_opt)
     p_sig.add_argument("data")
     p_sig.add_argument("--hora", type=int, default=12)
 
     p_prox = sub.add_parser("proximas", help="próximas fases")
     p_prox.add_argument("--json", **json_opt)
+    p_prox.add_argument("--tz", **tz_opt)
     p_prox.add_argument("n", nargs="?", type=int, default=6)
 
     p_per = sub.add_parser("periodo", help="todas as fases num intervalo")
     p_per.add_argument("--json", **json_opt)
+    p_per.add_argument("--tz", **tz_opt)
     p_per.add_argument("inicio")
     p_per.add_argument("fim")
 
     a = ap.parse_args(argv)
+
+    if a.tz:
+        globals()["TZ"] = resolve_tz(a.tz)
 
     if a.cmd == "agora":
         snap = snapshot(dt.datetime.now(TZ))

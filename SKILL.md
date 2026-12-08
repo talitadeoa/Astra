@@ -1,7 +1,7 @@
 ---
-name: lua
-description: Consulta fase da Lua, iluminação, idade, signo lunar e signo solar em qualquer data. Fórmulas de Meeus em Python puro (stdlib), sem dependências.
-when: Quando pedirem fase da lua, lua nova/cheia/crescente/minguante, calendário lunar, fases num período, "que lua é hoje", "em que signo a lua está" ou o signo de uma data de nascimento.
+name: astra
+description: Fase da Lua, iluminação, idade e signo lunar/solar em qualquer data ou período. Fórmulas de Meeus em Python puro, sem dependências.
+when: Quando pedirem fase da lua ("que lua é hoje"), lua nova/cheia/crescente/minguante, calendário lunar, fases num período, "em que signo a lua está" ou o signo de uma data de nascimento.
 tags:
   - lua
   - astronomia
@@ -10,76 +10,138 @@ tags:
   - calendário
 ---
 
-# Lua — fase, iluminação e signos
+# Astra — fase, iluminação e signos
 
-Um arquivo só: `lua.py` (Python 3.9+, **só stdlib**). Não precisa de `ephem`,
-`skyfield` nem `swisseph` — o cálculo é a fórmula de Meeus (*Astronomical
-Algorithms*: cap. 49 para as fases, cap. 25 para as longitudes eclípticas), com
-precisão de ~1 minuto. Funciona como CLI e como biblioteca; todo comando aceita
-`--json`.
+**TL;DR:** é só um arquivo, `astra.py` (Python 3.9+, stdlib, zero dependências).
+Rode `python3 "$SKILL_DIR/astra.py" <comando>` — `agora`, `fase`, `signo`,
+`proximas`, `periodo` — e adicione `--json` para parsear. Nada de `ephem`:
+o cálculo é a fórmula de Meeus (*Astronomical Algorithms*, cap. 49 para as
+fases, cap. 25 para as longitudes eclípticas), com precisão de ~1 minuto.
+
+## Setup
+
+```bash
+git clone https://github.com/talitadeoa/astra   # ou copie astra.py para a pasta da skill
+python3 --version                               # precisa de 3.9+
+python3 astra.py agora                          # sanity check
+```
+
+Sempre invoque **pelo caminho do script** (`python3 "$SKILL_DIR/astra.py" …`),
+não por `./astra.py`: o cwd do agente costuma ser outro.
 
 ## Comandos
 
 ```bash
-python3 lua.py agora                      # fase + signos neste momento
-python3 lua.py fase 2027-03-04            # fase num dia (default 12:00 local)
-python3 lua.py fase 04/03/2027 --hora 22
-python3 lua.py signo 2027-03-04           # signo da lua + do sol, e as trocas do dia
-python3 lua.py proximas 6                 # próximas fases (4 por lunação)
-python3 lua.py periodo 2027-01-01 2027-12-31
+python3 astra.py agora                      # fase + signos neste momento
+python3 astra.py fase 2027-03-04            # fase num dia (default 12:00 local)
+python3 astra.py fase 04/03/2027 --hora 22
+python3 astra.py signo 2027-03-04           # signo da lua + do sol, e as trocas do dia
+python3 astra.py proximas 6                 # próximas fases (4 por lunação)
+python3 astra.py periodo 2027-01-01 2027-12-31
 ```
 
-Datas aceitam `2027-03-04`, `04/03/2027`, `hoje`, `amanhã`, `ontem`, `agora`.
-Fuso: local do sistema por padrão (mude com `LUA_TZ=Europe/Lisbon`, etc.).
+Datas aceitam `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`,
+`ontem`, `agora`. `--json` e `--tz` valem em qualquer posição.
 
 ## Que comando usar para cada pergunta
 
 | Pergunta | Comando |
 |---|---|
 | "que lua está hoje?" | `agora` |
-| "que lua era no dia X?" / "vai ter lua cheia em X?" | `fase X` |
-| "em que signo a lua está?" | `signo X` (mostra a troca de signo com horário) |
-| "qual o signo de quem nasceu em X?" | `signo X` → campo `signo_sol` |
-| "calendário lunar do mês/ano" | `periodo INI FIM` |
+| "que lua era/vai ser no dia X?" | `fase X` |
+| "vai ter lua cheia em março?" | `periodo 2027-03-01 2027-03-31` e filtre `name` |
 | "quando é a próxima lua cheia?" | `proximas 4` |
+| "que lua no meu aniversário em 2030?" | `fase 2030-05-12` |
+| "em que signo a lua está?" | `signo X` (mostra a troca, com horário) |
+| "a lua fica em Peixes o dia todo?" | `signo X` → ler `dia.trocas` |
+| "qual o signo de quem nasceu em X?" | `signo X` → campo `signo_sol` |
+| "calendário lunar do ano" | `periodo 2027-01-01 2027-12-31` |
 
-## Saída de `agora`
+## Saída
 
 ```
+$ python3 astra.py agora
 🌑 Lua Nova em Sagitário
 2026-12-08T00:22-03:00 · 0.7% iluminada · 28.7 dias de idade · Sol em Sagitário
 ```
 
-`agora`/`fase` usam **8 nomes** (Nova, Crescente Côncava, Quarto Crescente,
-Crescente Gibosa, Cheia, Minguante Gibosa, Quarto Minguante, Minguante Côncava),
-por bins de 45° da elongação — é o nome correto para "onde a lua está". Já
-`proximas`/`periodo` usam as **4 âncoras exatas** (Nova/Crescente/Cheia/
-Minguante), que são os instantes que o Meeus resolve ao minuto.
+- `agora` / `fase` usam **8 nomes**, bins de 45° da elongação Lua–Sol, centrados
+  nas âncoras: `Nova` (0°), `Crescente Côncava` (45°), `Quarto Crescente` (90°),
+  `Crescente Gibosa` (135°), `Cheia` (180°), `Minguante Gibosa` (225°),
+  `Quarto Minguante` (270°), `Minguante Côncava` (315°).
+- `proximas` / `periodo` usam as **4 âncoras exatas** que o Meeus resolve ao
+  minuto (Nova, Crescente, Cheia, Minguante).
 
-## Como biblioteca
+**Fala leiga → nome técnico:** "lua crescente" pode ser Côncava, Quarto
+Crescente ou Gibosa — resolva pelo `ciclo` (0–0,25–0,5–0,75–1) ou perguntando.
+`iluminacao_pct` alto não significa "quarto crescente": quarto é ~50%.
+No hemisfério sul a metade iluminada aparece do lado oposto ao do hemisfério
+norte (a imagem é "de cabeça para baixo") — não descreva a orientação
+baseando-se no norte.
 
-```python
-import datetime as dt
-from lua import snapshot, phases, next_phases, moon_lon, sun_lon, sign_of
+## JSON
 
-snapshot(dt.datetime.now(dt.timezone.utc))
-# {'quando': ..., 'fase': 'Crescente Côncava', 'signo_lua': 'Aquário',
-#  'signo_sol': 'Peixes', 'iluminacao_pct': 12.9, 'idade_dias': 26.1, 'ciclo': 0.883, ...}
+Todo comando aceita `--json`. Campos que interessam:
 
-sign_of(moon_lon(jd))   # signo da lua num JD
-next_phases(6)          # [Phase(when, name, sign, jd, illumination), ...]
-phases(inicio, fim)     # todas as fases do intervalo
-```
+| Comando | Campos |
+|---|---|
+| `agora` / `fase` | `quando`, `fase`, `emoji`, `signo_lua`, `signo_sol`, `iluminacao_pct`, `idade_dias`, `ciclo`, `longitude_lua`, `longitude_sol` |
+| `proximas` / `periodo` | lista de `{when, name, sign, jd, illumination}` |
+| `signo` | `instante`, `signo_lua`, `signo_sol`, `dia{signo_inicio, signo_fim, trocas[{quando, para}]}` |
+
+Filtre (`jq`, `python -c`) em vez de despejar o JSON na resposta.
+
+## Fuso
+
+`--tz` aceita nome IANA (`America/Sao_Paulo`, `Europe/Lisbon`, `Asia/Tokyo`).
+Sem `--tz`, vale `$ASTRA_TZ`, depois `$LUA_TZ`, depois o fuso local do sistema.
+O fuso afeta **datas de entrada e horários de saída** — `fase 2027-03-04` às
+23h de Tóquio não é o mesmo instante que às 23h de São Paulo. Nome inválido
+falha com mensagem clara (não tente adivinhar offsets).
+
+## Zodíaco e limites
+
+Signos são do **zodíaco tropical** (0° Áries = equinócio de março). Não é o
+sideral/jyotish — a diferença é de ~24°.
+
+**Não faz** (não invente, diga que não cobre):
+
+- eclipses, retrogradação, aspectos, ascendente, casas, mapa astral
+  (sem hora + local não existe ascendente);
+- nascer/pôr da Lua, visibilidade, distância/perigeu, marés;
+- posições de outros planetas.
+
+## Formato de resposta
+
+Uma ou duas linhas, com o **fuso explícito** e sem JSON cru:
+
+> 🌕 Lua Cheia em Câncer — 23/12/2026 22:29 (America/Sao_Paulo)
+
+Se o dia tiver troca de signo, diga o horário ("entra em Aquário às 08:32"),
+nunca "lua em Aquário o dia todo".
 
 ## Armadilhas
 
 - **Não** use `date`/`cal` do sistema para fase da lua — não existe.
-- `jde_phase` devolve **JD em Tempo Dinâmico**; a conversão é
-  `unix = (jd - 2440587.5) * 86400`. A diferença TT−UT (~70s) é irrelevante aqui.
-- O `frac` de `k` precisa de tolerância (`abs(frac) < 1e-9`), senão cai no ramo
-  dos quartos e a data sai errada.
-- O signo da Lua muda a cada ~2,5 dias: para "signo em tal data" sempre cheque
-  também o horário da troca (`signo` faz isso) — senão a resposta vale só parte
-  do dia.
+- O signo da Lua muda a cada ~2,5 dias (~13,2°/dia): sempre cheque `dia.trocas`.
 - Cerca de 50 fases por ano (49–51). Muito diferente disso = `k0` errado.
 - Precisão ~1 min: publicado como 15:21 pode sair 15:22. Não é bug.
+- `jde_phase` devolve **JD em Tempo Dinâmico**; `unix = (jd - 2440587.5) * 86400`.
+  A diferença TT−UT (~70s) é irrelevante para uso civil.
+- O `frac` de `k` precisa de tolerância (`abs(frac) < 1e-9`), senão cai no ramo
+  dos quartos e a data sai errada.
+- `data inválida` → use um dos formatos acima; `--hora` vai de 0 a 23.
+- Não instale `ephem`/`skyfield` para "melhorar" — desnecessário.
+
+## Verificação
+
+Eventos conhecidos (abril/2024, BRT). Divergência > 2 min = algo quebrado:
+
+| Evento | Publicado | `astra.py` |
+|---|---|---|
+| Lua Nova (eclipse total) | 08/04/2024 15:21 | 15:22 |
+| Lua Cheia | 23/04/2024 20:49 | 20:50 |
+
+## Licença
+
+MIT.
