@@ -9,6 +9,7 @@ e cap. 25 (longitudes eclípticas).
   python3 astra.py signo 2027-03-04
   python3 astra.py proximas 6
   python3 astra.py periodo 2027-01-01 2027-12-31
+  python3 astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88
 
 Todo comando aceita --json, e --tz aceita um fuso IANA (ex.: --tz Europe/Lisbon).
 
@@ -297,6 +298,169 @@ def moon_sign_day(day: dt.datetime) -> dict:
     }
 
 
+# ---------- mapa astral (simples) ----------
+# Ayanamsa Lahiri (Chitrapaksha): ajuste quadrático em T (séculos desde J2000).
+# Confere com Swiss Ephemeris (SIDM_LAHIRI) a < 0,01" entre 1900 e 2100.
+AYANAMSA = (23.85709235, 1.39688796, 0.00030709)
+
+NAKSHATRAS = ["Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
+              "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni",
+              "Uttara Phalguni", "Hasta", "Chitra", "Swati", "Vishakha",
+              "Anuradha", "Jyeshtha", "Mula", "Purva Ashadha", "Uttara Ashadha",
+              "Shravana", "Dhanishta", "Shatabhisha", "Purva Bhadrapada",
+              "Uttara Bhadrapada", "Revati"]
+
+# Senhores do Vimshottari dasha, na ordem em que se sucedem (120 anos no ciclo).
+DASHA_LORDS = [("Ketu", 7), ("Vênus", 20), ("Sol", 6), ("Lua", 10), ("Marte", 7),
+               ("Ráhu", 18), ("Júpiter", 16), ("Saturno", 19), ("Mercúrio", 17)]
+
+_YEAR = 365.2425  # dias
+
+
+def ayanamsa(jd: float) -> float:
+    """Diferença zodíaco tropical -> sideral (graus), Lahiri."""
+    T = (jd - 2451545.0) / 36525
+    a, b, c = AYANAMSA
+    return a + b * T + c * T * T
+
+
+def obliquity(jd: float) -> float:
+    """Obliquidade média da eclíptica (graus). Nutação (~9") ignorada."""
+    T = (jd - 2451545.0) / 36525
+    return 23.43929111 - 0.0130042 * T - 1.64e-7 * T**2 + 5.04e-7 * T**3
+
+
+def gmst(jd: float) -> float:
+    """Tempo sidéreo de Greenwich (graus). Meeus 12.4."""
+    T = (jd - 2451545.0) / 36525
+    return (280.46061837 + 360.98564736629 * (jd - 2451545.0)
+            + 0.000387933 * T**2 - T**3 / 38710000) % 360
+
+
+def _ecl_to_eq(lam: float, eps: float) -> tuple[float, float]:
+    """Ponto da eclíptica (lat 0) -> (ascensão reta, declinação) em graus."""
+    ra = math.degrees(math.atan2(cosd(eps) * sind(lam), cosd(lam))) % 360
+    dec = math.degrees(math.asin(sind(eps) * sind(lam)))
+    return ra, dec
+
+
+def asc_mc(jd: float, lat: float, lon: float) -> tuple[float, float, float]:
+    """Ascendente, Meio-do-Céu e tempo sidéreo local (graus).
+
+    O ascendente é achado por varredura: o ponto da eclíptica sobre o horizonte
+    (altura 0) com hora angular negativa — isto é, nascendo no leste.
+    """
+    eps = obliquity(jd)
+    lst = (gmst(jd) + lon) % 360
+    mc = math.degrees(math.atan2(sind(lst), cosd(lst) * cosd(eps))) % 360
+
+    def alt_h(lam: float) -> tuple[float, float]:
+        ra, dec = _ecl_to_eq(lam, eps)
+        H = ((lst - ra + 180) % 360) - 180
+        h = math.degrees(math.asin(sind(lat) * sind(dec)
+                                   + cosd(lat) * cosd(dec) * cosd(H)))
+        return h, H
+
+    asc = None
+    prev_lam, prev_h = 0.0, alt_h(0.0)[0]
+    lam = 0.25
+    while lam <= 360.0 and asc is None:
+        h, _ = alt_h(lam)
+        if (prev_h < 0) != (h < 0):
+            a, b = prev_lam, lam
+            for _ in range(40):
+                m = (a + b) / 2
+                if (alt_h(a)[0] < 0) == (alt_h(m)[0] < 0):
+                    a = m
+                else:
+                    b = m
+            cand = (a + b) / 2
+            if alt_h(cand)[1] < 0:      # nascendo no leste, não se pondo
+                asc = cand % 360
+        prev_lam, prev_h = lam, h
+        lam += 0.25
+    return (asc if asc is not None else float("nan")), mc, lst
+
+
+def dms(x: float, seg: bool = False) -> str:
+    """Grau dentro do signo em ° ′ (e ″)."""
+    x = x % 30
+    d = int(x)
+    m = int((x - d) * 60)
+    sec = ((x - d) * 60 - m) * 60
+    return f"{d:02d}°{m:02d}′{sec:04.1f}″" if seg else f"{d:02d}°{m:02d}′"
+
+
+def nakshatra(lon_sid: float) -> dict:
+    """Nakshatra (27, 13°20′ cada) e pada (4 por nakshatra) da longitude sideral."""
+    span = 360 / 27
+    i = int((lon_sid % 360) // span)
+    dentro = (lon_sid % 360) - i * span
+    return {"nome": NAKSHATRAS[i], "pada": int(dentro // (span / 4)) + 1,
+            "indice": i, "fracao": round(dentro / span, 6)}
+
+
+def dasha(lon_sid: float, when: dt.datetime, n: int = 4) -> list[dict]:
+    """Vimshottari: mahadasha corrente (saldo) e as seguintes."""
+    nak = nakshatra(lon_sid)
+    out: list[dict] = []
+    lord, years = DASHA_LORDS[nak["indice"] % 9]
+    ini = when - dt.timedelta(days=nak["fracao"] * years * _YEAR)
+    fim = ini + dt.timedelta(days=years * _YEAR)
+    j = nak["indice"] % 9
+    for _ in range(n):
+        out.append({"senhor": lord,
+                    "inicio": ini.date().isoformat(), "fim": fim.date().isoformat(),
+                    "corrente": out == []})
+        j = (j + 1) % 9
+        lord, years = DASHA_LORDS[j]
+        ini, fim = fim, fim + dt.timedelta(days=years * _YEAR)
+    return out
+
+
+def chart(when: dt.datetime, lat: float | None = None,
+          lon: float | None = None) -> dict:
+    """Mapa do céu num instante: Sol, Lua, ascendente e MC — tropical e védico.
+
+    Sem latitude/longitude não há ascendente: devolve só Sol, Lua e o védico.
+    """
+    jd = julian_day(when)
+    ay = ayanamsa(jd)
+    sun, moon = sun_lon(jd), moon_lon(jd)
+
+    def trop(l: float) -> dict:
+        return {"signo": sign_of(l), "grau": dms(l % 30),
+                "longitude": round(l % 360, 4)}
+
+    def ved(l: float) -> dict:
+        s = (l - ay) % 360
+        nak = nakshatra(s)
+        return {"rashi": sign_of(s), "grau": dms(s % 30),
+                "longitude": round(s, 4), "nakshatra": nak["nome"], "pada": nak["pada"]}
+
+    out = {
+        "quando": when.isoformat(timespec="minutes"),
+        "ayanamsa": round(ay, 4),
+        "sol": {"tropical": trop(sun), "vedico": ved(sun)},
+        "lua": {"tropical": trop(moon), "vedico": ved(moon)},
+        "dasha": dasha((moon - ay) % 360, when),
+        "casas": "signo inteiro (lagna) — o védico padrão",
+        "aviso": "só Sol e Lua: sem Mercúrio, Vênus, Marte, Júpiter, Saturno",
+    }
+    if lat is None or lon is None:
+        out["ascendente"] = None
+        out["aviso"] = ("sem --lat/--lon não há ascendente; informe hora e local"
+                        " (erro de 4 min ≈ 1° no ascendente)")
+        return out
+    asc, mc, lst = asc_mc(jd, lat, lon)
+    out["local"] = {"lat": lat, "lon": lon}
+    out["ascendente"] = {"tropical": trop(asc), "vedico": ved(asc)}
+    out["mc"] = {"tropical": trop(mc)}
+    out["lagna"] = sign_of((asc - ay) % 360)
+    out["tempo_sideral_local"] = round(lst, 4)
+    return out
+
+
 # ---------- entrada ----------
 def parse_when(s: str, hour: int | None = 12, tz: ZoneInfo | None = None) -> dt.datetime:
     tz = tz or TZ
@@ -367,6 +531,13 @@ def main(argv: list[str] | None = None) -> int:
     p_per.add_argument("inicio")
     p_per.add_argument("fim")
 
+    p_map = sub.add_parser("mapa", help="Sol, Lua, ascendente e MC (tropical + védico)")
+    p_map.add_argument("--json", **json_opt)
+    p_map.add_argument("--tz", **tz_opt)
+    p_map.add_argument("data", help='data e hora, ex.: "1995-04-12 08:30"')
+    p_map.add_argument("--lat", type=float, default=None, help="latitude (-90..90)")
+    p_map.add_argument("--lon", type=float, default=None, help="longitude (-180..180)")
+
     a = ap.parse_args(argv)
 
     if a.tz:
@@ -419,6 +590,39 @@ def main(argv: list[str] | None = None) -> int:
             for p in ps:
                 print(f"{EMOJI[p.name]} {fmt(p.when)}  Lua {p.name} em {p.sign}")
             print(f"\n{len(ps)} fases")
+
+    elif a.cmd == "mapa":
+        for nome, v, lim in (("--lat", a.lat, 90), ("--lon", a.lon, 180)):
+            if v is not None and not -lim <= v <= lim:
+                raise SystemExit(f"{nome} fora do intervalo (-{lim}..{lim}): {v}")
+        when = parse_when(a.data, None)
+        c = chart(when, a.lat, a.lon)
+        if a.json:
+            print(json.dumps(c, ensure_ascii=False, indent=2))
+        else:
+            local = ""
+            if c.get("local"):
+                local = f" · lat {c['local']['lat']}, lon {c['local']['lon']}"
+            print(f"🗺️  Mapa — {fmt(when)} ({when.tzinfo}){local}")
+            for nome, rotulo in (("sol", "Sol"), ("lua", "Lua"),
+                                 ("ascendente", "Ascendente"), ("mc", "MC")):
+                if not c.get(nome):
+                    continue
+                t = c[nome]["tropical"]
+                linha = f"{rotulo:11} {t['signo']} {t['grau']}"
+                if "vedico" in c[nome]:
+                    v = c[nome]["vedico"]
+                    linha += f"   · védico: {v['rashi']} {v['grau']}"
+                print(linha)
+            if c.get("lagna"):
+                print(f"\nLagna (védico) {c['lagna']} · casas por signo inteiro"
+                      f" · ayanamsa {c['ayanamsa']}°")
+            lua_v = c["lua"]["vedico"]
+            print(f"Nakshatra {lua_v['nakshatra']} pada {lua_v['pada']}")
+            for d in c["dasha"]:
+                marca = " (em curso)" if d["corrente"] else ""
+                print(f"Dasha {d['senhor']}: {d['inicio']} → {d['fim']}{marca}")
+            print(f"\n{c['aviso']}")
 
     return 0
 

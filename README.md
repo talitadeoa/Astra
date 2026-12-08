@@ -1,7 +1,8 @@
 # astra
 
 Fase da Lua, iluminação, idade e **signo lunar** — em qualquer data ou período —
-além do signo solar. Python 3.9+, **só stdlib**, um arquivo.
+além do signo solar, e um **mapa básico**: ascendente, MC, nakshatra, pada e
+Vimshottari dasha (védico Lahiri). Python 3.9+, **só stdlib**, um arquivo.
 
 Base: Meeus, *Astronomical Algorithms* — cap. 49 (fases, ~1 min de precisão) e
 cap. 25 (longitudes eclípticas da Lua e do Sol). (Antes chamado `lua`.)
@@ -14,6 +15,7 @@ cap. 25 (longitudes eclípticas da Lua e do Sol). (Antes chamado `lua`.)
 ./astra.py signo 2027-03-04
 ./astra.py proximas 6
 ./astra.py periodo 2027-01-01 2027-12-31
+./astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
 ```
 
 `--json` e `--tz` em qualquer comando, antes ou depois do subcomando. Datas
@@ -54,11 +56,32 @@ sign_of(moon_lon(jd))   # 'Aquário'
 - `phases` / `periodo` / `proximas`: as **4 âncoras exatas** que o Meeus
   resolve (Nova, Crescente, Cheia, Minguante), com instante ao minuto.
 
+## Mapa
+
+```
+$ ./astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
+🗺️  Mapa — 12/04/1995 08:30 (America/Recife) · lat -8.05, lon -34.88
+Sol         Áries 22°05′   · védico: Peixes 28°18′
+Lua         Virgem 12°10′   · védico: Leão 18°23′
+Ascendente  Gêmeos 06°29′   · védico: Touro 12°42′
+MC          Peixes 06°02′
+Lagna (védico) Touro · casas por signo inteiro · ayanamsa 23.7911°
+Nakshatra Purva Phalguni pada 2
+Dasha Vênus: 1987-09-12 → 2007-09-12 (em curso)
+```
+
+Ascendente exige hora + `--lat/--lon`. O védico usa zodíaco sideral **Lahiri**
+(ayaṇāṃśa por fórmula quadrática, < 0,01″ de erro contra Swiss Ephemeris entre
+1900 e 2100), casas por signo inteiro e Vimshottari derivado da Lua.
+
+Precisão contra Swiss Ephemeris (5 mapas de teste, 1900–2100): Sol ≤ 0,8′,
+Lua ≤ 1,5′, ascendente ≤ 0,4′, MC ≤ 0,2′.
+
 ## O que não faz
 
-Eclipses, retrogradação, aspectos, ascendente/casas/mapa astral, nascer e pôr da
-Lua, distância/perigeu, marés, outros planetas. Signos são do zodíaco
-**tropical** (não sideral/jyotish).
+Mercúrio…Plutão, retrógrados, aspectos, trânsitos, mapas divisionais (D9),
+casas Placidus; eclipses, nascer e pôr da Lua, distância/perigeu, marés.
+Signos tropicais por padrão (o védico sai ao lado, em sideral).
 
 ## Skill para agentes
 

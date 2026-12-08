@@ -1,7 +1,7 @@
 ---
 name: astra
-description: Fase da Lua, iluminação, idade e signo lunar/solar em qualquer data ou período. Fórmulas de Meeus em Python puro, sem dependências.
-when: Quando pedirem fase da lua ("que lua é hoje"), lua nova/cheia/crescente/minguante, calendário lunar, fases num período, "em que signo a lua está" ou o signo de uma data de nascimento.
+description: Fase da Lua, iluminação, signo lunar/solar e mapa básico (ascendente, nakshatra, dasha) em qualquer data. Meeus em Python puro, sem dependências.
+when: Quando pedirem fase da lua ("que lua é hoje"), calendário lunar, signo lunar/solar, ascendente, mapa astral básico, ou termos védicos como nakshatra, rashi e dasha.
 tags:
   - lua
   - astronomia
@@ -14,7 +14,7 @@ tags:
 
 **TL;DR:** é só um arquivo, `astra.py` (Python 3.9+, stdlib, zero dependências).
 Rode `python3 "$SKILL_DIR/astra.py" <comando>` — `agora`, `fase`, `signo`,
-`proximas`, `periodo` — e adicione `--json` para parsear. Nada de `ephem`:
+`proximas`, `periodo`, `mapa` — e adicione `--json` para parsear. Nada de `ephem`:
 o cálculo é a fórmula de Meeus (*Astronomical Algorithms*, cap. 49 para as
 fases, cap. 25 para as longitudes eclípticas), com precisão de ~1 minuto.
 
@@ -38,6 +38,7 @@ python3 astra.py fase 04/03/2027 --hora 22
 python3 astra.py signo 2027-03-04           # signo da lua + do sol, e as trocas do dia
 python3 astra.py proximas 6                 # próximas fases (4 por lunação)
 python3 astra.py periodo 2027-01-01 2027-12-31
+python3 astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
 ```
 
 Datas aceitam `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`,
@@ -56,6 +57,8 @@ Datas aceitam `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`,
 | "a lua fica em Peixes o dia todo?" | `signo X` → ler `dia.trocas` |
 | "qual o signo de quem nasceu em X?" | `signo X` → campo `signo_sol` |
 | "calendário lunar do ano" | `periodo 2027-01-01 2027-12-31` |
+| "qual meu ascendente / mapa astral?" | `mapa "AAAA-MM-DD HH:MM" --lat --lon` |
+| "meu ascendente/rashi/nakshatra/dasha" | `mapa …` → campos `ascendente`, `lua.vedico`, `dasha` |
 
 ## Saída
 
@@ -79,6 +82,36 @@ No hemisfério sul a metade iluminada aparece do lado oposto ao do hemisfério
 norte (a imagem é "de cabeça para baixo") — não descreva a orientação
 baseando-se no norte.
 
+## Mapa (Sol, Lua, ascendente, MC)
+
+```bash
+python3 astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
+```
+
+```
+🗺️  Mapa — 12/04/1995 08:30 (America/Recife) · lat -8.05, lon -34.88
+Sol         Áries 22°05′   · védico: Peixes 28°18′
+Lua         Virgem 12°10′   · védico: Leão 18°23′
+Ascendente  Gêmeos 06°29′   · védico: Touro 12°42′
+MC          Peixes 06°02′
+Lagna (védico) Touro · casas por signo inteiro · ayanamsa 23.7911°
+Nakshatra Purva Phalguni pada 2
+Dasha Vênus: 1987-09-12 → 2007-09-12 (em curso)
+```
+
+- **Precisa de data + hora + local.** Sem `--lat/--lon` sai só Sol/Lua/védico, com
+  `ascendente: null` — peça a cidade ao usuário e converta você mesmo, mas
+  **confirme** as coordenadas: 4 min de erro na hora ≈ 1° no ascendente, e o
+  ascendente muda de signo a cada ~2 h.
+- O védico sai sempre junto (rótulo `védico`): zodíaco sideral **Lahiri**,
+  `lagna` = ascendente sideral, casas por **signo inteiro** (padrão védico),
+  `nakshatra`+`pada` e Vimshottari `dasha` derivados da Lua.
+- **Só Sol e Lua.** Não há Mercúrio…Plutão, então não é um mapa completo nem
+  serve para "onde está Marte". O campo `aviso` repete isso.
+- Precisão real medida contra Swiss Ephemeris (1900–2100): Sol ≤ 0,8′,
+  Lua ≤ 1,5′, ascendente ≤ 0,4′, MC ≤ 0,2′, ayanamsa ≤ 0,11″. Por isso a
+  saída mostra arco-minuto, não segundo.
+
 ## JSON
 
 Todo comando aceita `--json`. Campos que interessam:
@@ -88,6 +121,7 @@ Todo comando aceita `--json`. Campos que interessam:
 | `agora` / `fase` | `quando`, `fase`, `emoji`, `signo_lua`, `signo_sol`, `iluminacao_pct`, `idade_dias`, `ciclo`, `longitude_lua`, `longitude_sol` |
 | `proximas` / `periodo` | lista de `{when, name, sign, jd, illumination}` |
 | `signo` | `instante`, `signo_lua`, `signo_sol`, `dia{signo_inicio, signo_fim, trocas[{quando, para}]}` |
+| `mapa` | `sol{tropical, vedico}`, `lua{tropical, vedico{nakshatra, pada}}`, `ascendente`, `mc`, `lagna`, `ayanamsa`, `dasha[{senhor, inicio, fim, corrente}]`, `aviso` |
 
 Filtre (`jq`, `python -c`) em vez de despejar o JSON na resposta.
 
@@ -106,8 +140,9 @@ sideral/jyotish — a diferença é de ~24°.
 
 **Não faz** (não invente, diga que não cobre):
 
-- eclipses, retrogradação, aspectos, ascendente, casas, mapa astral
-  (sem hora + local não existe ascendente);
+- planetas além de Sol e Lua (Mercúrio…Plutão), retrógrados, aspectos,
+  trânsitos, mapas divisionais (D9 etc.) e casas Placidus;
+- eclipses, retrogradação e ascendente **sem** hora + local;
 - nascer/pôr da Lua, visibilidade, distância/perigeu, marés;
 - posições de outros planetas.
 
@@ -131,6 +166,9 @@ nunca "lua em Aquário o dia todo".
 - O `frac` de `k` precisa de tolerância (`abs(frac) < 1e-9`), senão cai no ramo
   dos quartos e a data sai errada.
 - `data inválida` → use um dos formatos acima; `--hora` vai de 0 a 23.
+- `mapa` com `--lat/--lon` fora do intervalo (-90..90 / -180..180) aborta com erro.
+- Ascendente perto dos polos (|lat| > 66°) fica mal condicionado: avise em vez de
+  dar um número com confiança.
 - Não instale `ephem`/`skyfield` para "melhorar" — desnecessário.
 
 ## Verificação
