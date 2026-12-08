@@ -9,7 +9,6 @@ e cap. 25 (longitudes eclípticas).
   python3 lua.py signo 2027-03-04
   python3 lua.py proximas 6
   python3 lua.py periodo 2027-01-01 2027-12-31
-  python3 lua.py lembretes 2027-01-01 2027-12-31 --db caminho/agenda.db
 
 Todo comando aceita --json.
 
@@ -25,19 +24,30 @@ import datetime as dt
 import json
 import math
 import os
-import sqlite3
 import sys
 from dataclasses import asdict, dataclass
 from zoneinfo import ZoneInfo
 
-TZ = ZoneInfo(os.environ.get("LUA_TZ", "America/Sao_Paulo"))
+def _default_tz() -> ZoneInfo:
+    """Fuso: $LUA_TZ se definido, senão o fuso local do sistema."""
+    name = os.environ.get("LUA_TZ")
+    if name:
+        return ZoneInfo(name)
+    local = dt.datetime.now().astimezone().tzinfo
+    try:
+        return ZoneInfo(str(local))
+    except Exception:
+        return local
+
+
+TZ = _default_tz()
 UNIX_EPOCH_JD = 2440587.5
 SYNODIC = 29.530588861  # lunação média, dias
 
 SIGNS = ["Áries", "Touro", "Gêmeos", "Câncer", "Leão", "Virgem",
          "Libra", "Escorpião", "Sagitário", "Capricórnio", "Aquário", "Peixes"]
 
-# As 4 âncoras que o Meeus calcula como instante exato (usadas nos lembretes).
+# As 4 âncoras que o Meeus calcula como instante exato (usadas em proximas/periodo).
 PHASES = ["Nova", "Crescente", "Cheia", "Minguante"]
 EMOJI = {"Nova": "🌑", "Crescente": "🌓", "Cheia": "🌕", "Minguante": "🌗"}
 
@@ -305,85 +315,36 @@ def fmt(when: dt.datetime) -> str:
     return when.strftime("%d/%m/%Y %H:%M")
 
 
-def default_db() -> str:
-    """Banco de lembretes: $AGENDA_DB, ou o da Aya se existir."""
-    env = os.environ.get("AGENDA_DB")
-    if env:
-        return os.path.expanduser(env)
-    aya = os.path.expanduser("~/.local/share/aya/aya.db")
-    if os.path.exists(aya):
-        return aya
-    return os.path.expanduser("~/.local/share/lua/lembretes.db")
-
-
-# ---------- lembretes ----------
-def write_reminders(start: dt.datetime, end: dt.datetime, db: str | None = None,
-                    days_before: int = 2, hour: int = 9, tz: ZoneInfo = TZ,
-                    clear: bool = False, dry_run: bool = False,
-                    with_sign: bool = True) -> list[tuple[str, str]]:
-    """Monta (e grava) lembretes de fase. Tabela: reminders(id, text, due_at, created_at, spoken, cancelled)."""
-    db = db or default_db()
-    ps = phases(start, end, tz)
-    now = dt.datetime.now(tz)
-    rows: list[tuple[str, str]] = []
-    for p in ps:
-        due = (p.when - dt.timedelta(days=days_before)).replace(
-            hour=hour, minute=0, second=0, microsecond=0)
-        if due <= now:
-            continue
-        label = f"{EMOJI[p.name]} Lua {p.name}"
-        if with_sign:
-            label += f" em {p.sign}"
-        rows.append((f"{label} — {fmt(p.when)} (aviso {days_before} dias antes)",
-                     due.isoformat(timespec="seconds")))
-    if dry_run:
-        return rows
-    con = sqlite3.connect(db)
-    try:
-        if clear:
-            con.execute("delete from reminders where text like '%Lua %' and cancelled = 0")
-        stamp = now.isoformat(timespec="seconds")
-        con.executemany(
-            "INSERT INTO reminders (text, due_at, created_at) VALUES (?,?,?)",
-            [(t, d, stamp) for t, d in rows])
-        con.commit()
-    finally:
-        con.close()
-    return rows
-
-
 # ---------- CLI ----------
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Fase da Lua, signo lunar e solar (Meeus, stdlib)")
     ap.add_argument("--json", action="store_true", help="saída em JSON")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("agora", help="fase e signos neste momento")
+    # --json também depois do subcomando (default SUPPRESS: não sobrescreve o global)
+    json_opt = dict(action="store_true", default=argparse.SUPPRESS, help="saída em JSON")
+
+    agora = sub.add_parser("agora", help="fase e signos neste momento")
+    agora.add_argument("--json", **json_opt)
 
     p_fase = sub.add_parser("fase", help="fase da lua numa data")
+    p_fase.add_argument("--json", **json_opt)
     p_fase.add_argument("data")
     p_fase.add_argument("--hora", type=int, default=12)
 
     p_sig = sub.add_parser("signo", help="signo da lua (e do sol) numa data")
+    p_sig.add_argument("--json", **json_opt)
     p_sig.add_argument("data")
     p_sig.add_argument("--hora", type=int, default=12)
 
     p_prox = sub.add_parser("proximas", help="próximas fases")
+    p_prox.add_argument("--json", **json_opt)
     p_prox.add_argument("n", nargs="?", type=int, default=6)
 
     p_per = sub.add_parser("periodo", help="todas as fases num intervalo")
+    p_per.add_argument("--json", **json_opt)
     p_per.add_argument("inicio")
     p_per.add_argument("fim")
-
-    p_lem = sub.add_parser("lembretes", help="grava lembretes de fase num SQLite (opcional)")
-    p_lem.add_argument("inicio")
-    p_lem.add_argument("fim")
-    p_lem.add_argument("--dias-antes", type=int, default=2)
-    p_lem.add_argument("--hora-aviso", type=int, default=9)
-    p_lem.add_argument("--sem-signo", action="store_true")
-    p_lem.add_argument("--limpar", action="store_true", help="apaga lembretes de lua antes de gravar")
-    p_lem.add_argument("--dry-run", action="store_true")
-    p_lem.add_argument("--db", default=None)
 
     a = ap.parse_args(argv)
 
@@ -434,18 +395,6 @@ def main(argv: list[str] | None = None) -> int:
             for p in ps:
                 print(f"{EMOJI[p.name]} {fmt(p.when)}  Lua {p.name} em {p.sign}")
             print(f"\n{len(ps)} fases")
-
-    elif a.cmd == "lembretes":
-        rows = write_reminders(parse_when(a.inicio, 0), parse_when(a.fim, 23),
-                               db=a.db, days_before=a.dias_antes, hour=a.hora_aviso,
-                               clear=a.limpar, dry_run=a.dry_run,
-                               with_sign=not a.sem_signo)
-        if a.json:
-            print(json.dumps([{"due_at": d, "text": t} for t, d in rows], ensure_ascii=False, indent=2))
-        else:
-            for t, d in rows:
-                print(f"{d}  |  {t}")
-            print(f"\n{len(rows)} lembretes {'simulados' if a.dry_run else 'gravados'}")
 
     return 0
 

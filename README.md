@@ -14,11 +14,11 @@ cap. 25 (longitudes eclípticas da Lua e do Sol).
 ./lua.py signo 2027-03-04
 ./lua.py proximas 6
 ./lua.py periodo 2027-01-01 2027-12-31
-./lua.py lembretes 2027-01-01 2027-12-31 --db agenda.db --dry-run
 ```
 
 `--json` em qualquer comando. Datas aceitam `2027-03-04`, `04/03/2027`, `hoje`,
-`amanhã`, `ontem`, `agora`. Fuso padrão `America/Sao_Paulo` (`LUA_TZ` muda).
+`amanhã`, `ontem`, `agora`. Fuso padrão: local do sistema (`LUA_TZ` muda,
+ex.: `LUA_TZ=Europe/Lisbon`).
 
 ```
 $ ./lua.py agora
@@ -47,12 +47,12 @@ sign_of(moon_lon(jd))   # 'Aquário'
 - `snapshot` / `fase`: **8 fases** (Nova, Crescente Côncava, Quarto Crescente,
   Crescente Gibosa, Cheia, Minguante Gibosa, Quarto Minguante, Minguante
   Côncava) — bins de 45° da elongação Lua–Sol.
-- `phases` / `periodo` / `lembretes`: as **4 âncoras exatas** que o Meeus
+- `phases` / `periodo` / `proximas`: as **4 âncoras exatas** que o Meeus
   resolve (Nova, Crescente, Cheia, Minguante), com instante ao minuto.
 
 ## Skill para agentes
 
-`SKILL.md` descreve o uso em formato de skill (Claude Code, Pi, Aya): o que
+`SKILL.md` descreve o uso em formato de skill (Claude Code, Pi, etc.): o que
 rodar para cada tipo de pergunta e as armadilhas. Copie a pasta para o
 diretório de skills do seu agente.
 
