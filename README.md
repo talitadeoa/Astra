@@ -1,17 +1,49 @@
 # astra
 
-Fase da Lua, signo lunar e um mapa básico do céu em qualquer data, num arquivo
-Python que só usa a biblioteca padrão. Não precisa de `pip install` nem de
-arquivo de efeméride.
+Uma skill para agentes de código, no formato `SKILL.md`. A pasta traz dois
+arquivos que trabalham juntos: `SKILL.md` com as instruções que o agente lê e
+`astra.py` com o programa que ele roda. O programa calcula fase da Lua,
+iluminação, signo lunar e solar e um mapa básico do céu em qualquer data, usando
+só a biblioteca padrão do Python 3.9+, sem `pip install` e sem arquivo de
+efeméride.
 
 O cálculo segue o Meeus (*Astronomical Algorithms*): capítulo 49 para as fases,
 capítulo 25 para as longitudes da Lua e do Sol.
 
-## Rodando
+## O que tem em cada arquivo
+
+| Arquivo | O que é |
+|---|---|
+| `SKILL.md` | a skill: frontmatter (`name`, `description`, `when`, `tags`) e as instruções que o agente segue, com tabela de "pergunta → comando", campos do JSON e armadilhas |
+| `astra.py` | o programa chamado pela skill. Autossuficiente, também serve de biblioteca |
+| `LICENSE` | MIT |
+
+O `SKILL.md` é o ponto de entrada: quem instala a skill copia a pasta inteira e
+o agente lê o `SKILL.md` antes de rodar qualquer comando.
+
+## Instalando como skill
+
+Copie a pasta para o diretório de skills do seu agente. No Pi, por exemplo:
 
 ```bash
-git clone https://github.com/talitadeoa/lua
-cd lua
+git clone https://github.com/talitadeoa/Astra ~/.pi/agent/skills/astra
+```
+
+Para atualizar depois, `git -C ~/.pi/agent/skills/astra pull`. O caminho muda
+conforme o agente (Claude Code usa `~/.claude/skills/`, outros leem uma pasta
+própria); o formato `SKILL.md` com frontmatter YAML é o mesmo.
+
+Teste rápido de que a skill está de pé:
+
+```bash
+python3 ~/.pi/agent/skills/astra/astra.py agora
+```
+
+## Usando sem agente
+
+O `astra.py` roda sozinho na linha de comando:
+
+```bash
 ./astra.py agora
 ```
 
@@ -28,12 +60,14 @@ Os outros comandos são `fase`, `signo`, `proximas`, `periodo` e `mapa`:
 ./astra.py signo 2027-03-04      # lua e sol, com o horário das trocas de signo
 ./astra.py proximas 6
 ./astra.py periodo 2027-01-01 2027-12-31
+./astra.py --help
 ```
 
-`--json` em qualquer comando, antes ou depois do subcomando, e `--tz` aceita
-qualquer fuso IANA (`America/Sao_Paulo`, `Europe/Lisbon`, `Asia/Tokyo`). Datas
-podem ser `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`,
-`ontem` ou `agora`.
+`--json` em qualquer comando, antes ou depois do subcomando, devolve o objeto
+cru. `--tz` aceita qualquer fuso IANA (`America/Sao_Paulo`, `Europe/Lisbon`,
+`Asia/Tokyo`). Sem ele o programa usa `$ASTRA_TZ`, depois `$LUA_TZ`, depois o
+fuso local. Datas podem ser `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`, `ontem` ou
+`agora`.
 
 ## Mapa
 
@@ -85,12 +119,5 @@ snapshot(dt.datetime.now(dt.timezone.utc))
 chart(dt.datetime(1995, 4, 12, 8, 30), lat=-8.05, lon=-34.88)
 next_phases(6)          # [Phase(when, name, sign, jd, illumination), ...]
 ```
-
-## Skill para agentes
-
-A versão para agente está em `SKILL.md`: copie a pasta para o diretório de
-skills do seu agente.
-
-O repo ainda se chama `lua`; o projeto virou `astra`.
 
 MIT.
