@@ -1,65 +1,47 @@
 # astra
 
-Fase da Lua, iluminação, idade e **signo lunar** — em qualquer data ou período —
-além do signo solar, e um **mapa básico**: ascendente, MC, nakshatra, pada e
-Vimshottari dasha (védico Lahiri). Python 3.9+, **só stdlib**, um arquivo.
+Fase da Lua, signo lunar e um mapa básico do céu em qualquer data, num arquivo
+Python que só usa a biblioteca padrão. Sem `pip install`, sem arquivo de
+efeméride para baixar.
 
-Base: Meeus, *Astronomical Algorithms* — cap. 49 (fases, ~1 min de precisão) e
-cap. 25 (longitudes eclípticas da Lua e do Sol). (Antes chamado `lua`.)
+O cálculo segue o Meeus (*Astronomical Algorithms*): capítulo 49 para as fases,
+capítulo 25 para as longitudes da Lua e do Sol.
 
-## Uso
+## Rodando
 
 ```bash
+git clone https://github.com/talitadeoa/lua
+cd lua
 ./astra.py agora
-./astra.py fase 2027-03-04
-./astra.py signo 2027-03-04
-./astra.py proximas 6
-./astra.py periodo 2027-01-01 2027-12-31
-./astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
 ```
 
-`--json` e `--tz` em qualquer comando, antes ou depois do subcomando. Datas
-aceitam `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`,
-`ontem`, `agora`. Fuso padrão: `$ASTRA_TZ`, depois `$LUA_TZ`, depois o local do
-sistema.
-
 ```
-$ ./astra.py agora
 🌑 Lua Nova em Sagitário
 2026-12-08T00:22-03:00 · 0.7% iluminada · 28.7 dias de idade · Sol em Sagitário
-
-$ ./astra.py signo 2027-03-04
-Lua em Aquário · Sol em Peixes (2027-03-04T12:00-03:00)
-No dia: começa em Capricórnio, termina em Aquário
-  ↳ entra em Aquário às 08:32
-
-$ ./astra.py --tz Europe/Lisbon agora
 ```
 
-## Como biblioteca
+Os outros comandos são `fase`, `signo`, `proximas`, `periodo` e `mapa`:
 
-```python
-import datetime as dt
-from astra import snapshot, phases, next_phases, moon_lon, sun_lon, sign_of
-
-snapshot(dt.datetime.now(dt.timezone.utc))
-next_phases(6)          # [Phase(when, name, sign, jd, illumination), ...]
-phases(inicio, fim)     # todas as fases do intervalo
-sign_of(moon_lon(jd))   # 'Aquário'
+```bash
+./astra.py fase 2027-03-04
+./astra.py fase 04/03/2027 --hora 22
+./astra.py signo 2027-03-04      # lua e sol, com o horário das trocas de signo
+./astra.py proximas 6
+./astra.py periodo 2027-01-01 2027-12-31
 ```
 
-## Nomes de fase
-
-- `snapshot` / `fase`: **8 fases** (Nova, Crescente Côncava, Quarto Crescente,
-  Crescente Gibosa, Cheia, Minguante Gibosa, Quarto Minguante, Minguante
-  Côncava) — bins de 45° da elongação Lua–Sol.
-- `phases` / `periodo` / `proximas`: as **4 âncoras exatas** que o Meeus
-  resolve (Nova, Crescente, Cheia, Minguante), com instante ao minuto.
+`--json` em qualquer comando, antes ou depois do subcomando, e `--tz` aceita
+qualquer fuso IANA (`America/Sao_Paulo`, `Europe/Lisbon`, `Asia/Tokyo`). Datas
+podem ser `2027-03-04`, `04/03/2027`, `2027-03-04 22:00`, `hoje`, `amanhã`,
+`ontem` ou `agora`.
 
 ## Mapa
 
+```bash
+./astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
 ```
-$ ./astra.py mapa "1995-04-12 08:30" --lat -8.05 --lon -34.88 --tz America/Recife
+
+```
 🗺️  Mapa — 12/04/1995 08:30 (America/Recife) · lat -8.05, lon -34.88
 Sol         Áries 22°05′   · védico: Peixes 28°18′
 Lua         Virgem 12°10′   · védico: Leão 18°23′
@@ -70,40 +52,47 @@ Nakshatra Purva Phalguni pada 2
 Dasha Vênus: 1987-09-12 → 2007-09-12 (em curso)
 ```
 
-Ascendente exige hora + `--lat/--lon`. O védico usa zodíaco sideral **Lahiri**
-(ayaṇāṃśa por fórmula quadrática, < 0,01″ de erro contra Swiss Ephemeris entre
-1900 e 2100), casas por signo inteiro e Vimshottari derivado da Lua.
+Ascendente precisa de hora e coordenadas. Sem elas o programa avisa e devolve
+`ascendente: null` em vez de chutar um número. Vale saber que quatro minutos de
+erro na hora dão perto de um grau no ascendente.
 
-Precisão contra Swiss Ephemeris (5 mapas de teste, 1900–2100): Sol ≤ 0,8′,
-Lua ≤ 1,5′, ascendente ≤ 0,4′, MC ≤ 0,2′.
+Ao lado do tropical sai a leitura védica: zodíaco sideral Lahiri, casas por
+signo inteiro, nakshatra com pada e Vimshottari dasha puxado da posição da Lua.
 
-## O que não faz
+## O que não tem
 
-Mercúrio…Plutão, retrógrados, aspectos, trânsitos, mapas divisionais (D9),
-casas Placidus; eclipses, nascer e pôr da Lua, distância/perigeu, marés.
-Signos tropicais por padrão (o védico sai ao lado, em sideral).
+Mercúrio a Plutão, retrógrados, aspectos, trânsitos, casas Placidus, mapas
+divisionais. Também não tem eclipse, nascer e pôr da Lua, distância ou marés.
+Se a pergunta depende disso, a resposta honesta é que esse script não cobre, não
+um número inventado.
+
+## Precisão
+
+Comparei cinco mapas contra o Swiss Ephemeris: Sol até 0,8′, Lua até 1,5′,
+ascendente até 0,4′, MC até 0,2′, ayanamsa até 0,11″. É por isso que a saída
+mostra minuto de arco, e não segundo: segundo ali seria precisão falsa.
+
+Nas fases, a checagem é contra dois eventos de abril de 2024. A lua nova de
+08/04 saiu às 15:21 no publicado e 15:22 aqui; a cheia de 23/04 saiu 20:49 e
+20:50. Um minuto de diferença, dentro do esperado para a fórmula.
+
+## Como biblioteca
+
+```python
+import datetime as dt
+from astra import snapshot, phases, next_phases, moon_lon, sun_lon, sign_of, chart
+
+snapshot(dt.datetime.now(dt.timezone.utc))
+chart(dt.datetime(1995, 4, 12, 8, 30), lat=-8.05, lon=-34.88)
+next_phases(6)          # [Phase(when, name, sign, jd, illumination), ...]
+```
 
 ## Skill para agentes
 
-`SKILL.md` é a skill (Claude Code, Pi, etc.): setup, o comando para cada tipo de
-pergunta, contrato do JSON, fuso, limites e armadilhas. Copie a pasta para o
-diretório de skills do seu agente, ou clone:
+`SKILL.md` traz a versão para agente: qual comando responde cada tipo de
+pergunta, o contrato do JSON, o que a ferramenta não faz e um checklist antes de
+responder. Copie a pasta para o diretório de skills do seu agente.
 
-```bash
-git clone <url-do-repo> astra   # ou copie astra.py para a pasta da skill
-```
-
-## Verificação
-
-Contra eventos conhecidos (abril/2024, BRT):
-
-| Evento | Publicado | `astra.py` |
-|---|---|---|
-| Lua Nova (eclipse total) | 08/04/2024 15:21 | 15:22 |
-| Lua Cheia | 23/04/2024 20:49 | 20:50 |
-
-Diferença de ~1 min, dentro do esperado.
-
-## Licença
+O repositório ainda se chama `lua`; o projeto é `astra` desde a renomeação.
 
 MIT.

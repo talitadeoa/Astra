@@ -25,8 +25,12 @@ python3 --version          # precisa de 3.9+
 python3 astra.py agora     # sanity check
 ```
 
-O script é autossuficiente: basta ter `astra.py` na pasta da skill (copie o
-arquivo, ou clone o repositório se tiver acesso). Não há `pip install`.
+O script é autossuficiente: basta ter `astra.py` na pasta da skill. Não há
+`pip install`. Se preferir clonar:
+
+```bash
+git clone https://github.com/talitadeoa/lua astra
+```
 
 Sempre invoque **pelo caminho do script** (`python3 "$SKILL_DIR/astra.py" …`),
 não por `./astra.py`: o cwd do agente costuma ser outro.
