@@ -25,6 +25,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import sys
 from dataclasses import asdict, dataclass
 from zoneinfo import ZoneInfo
@@ -463,6 +464,8 @@ def chart(when: dt.datetime, lat: float | None = None,
 
 # ---------- entrada ----------
 def parse_when(s: str, hour: int | None = 12, tz: ZoneInfo | None = None) -> dt.datetime:
+    if hour is not None and not 0 <= hour <= 23:
+        raise SystemExit(f"hora inválida: {hour} (use 0..23)")
     tz = tz or TZ
     now = dt.datetime.now(tz)
     key = s.strip().lower()
@@ -597,6 +600,11 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(f"{nome} fora do intervalo (-{lim}..{lim}): {v}")
         when = parse_when(a.data, None)
         c = chart(when, a.lat, a.lon)
+        tem_hora = bool(re.search(r"\d{1,2}[:h]\d{2}", a.data)) or \
+            a.data.strip().lower() in ("agora", "now")
+        if not tem_hora and c.get("ascendente"):
+            c["aviso_hora"] = ("sem hora no argumento: usei 12:00 — ascendente e MC "
+                               "não valem como os do nascimento")
         if a.json:
             print(json.dumps(c, ensure_ascii=False, indent=2))
         else:
@@ -604,6 +612,8 @@ def main(argv: list[str] | None = None) -> int:
             if c.get("local"):
                 local = f" · lat {c['local']['lat']}, lon {c['local']['lon']}"
             print(f"🗺️  Mapa — {fmt(when)} ({when.tzinfo}){local}")
+            if c.get("aviso_hora"):
+                print(f"⚠️  {c['aviso_hora']}")
             for nome, rotulo in (("sol", "Sol"), ("lua", "Lua"),
                                  ("ascendente", "Ascendente"), ("mc", "MC")):
                 if not c.get(nome):

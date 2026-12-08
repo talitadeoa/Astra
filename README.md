@@ -90,7 +90,7 @@ pergunta, contrato do JSON, fuso, limites e armadilhas. Copie a pasta para o
 diretório de skills do seu agente, ou clone:
 
 ```bash
-git clone https://github.com/talitadeoa/astra
+git clone <url-do-repo> astra   # ou copie astra.py para a pasta da skill
 ```
 
 ## Verificação

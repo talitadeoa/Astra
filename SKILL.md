@@ -10,7 +10,7 @@ tags:
   - calendário
 ---
 
-# Astra — fase, iluminação e signos
+# Astra — fase, iluminação, signos e mapa básico
 
 **TL;DR:** é só um arquivo, `astra.py` (Python 3.9+, stdlib, zero dependências).
 Rode `python3 "$SKILL_DIR/astra.py" <comando>` — `agora`, `fase`, `signo`,
@@ -21,10 +21,12 @@ fases, cap. 25 para as longitudes eclípticas), com precisão de ~1 minuto.
 ## Setup
 
 ```bash
-git clone https://github.com/talitadeoa/astra   # ou copie astra.py para a pasta da skill
-python3 --version                               # precisa de 3.9+
-python3 astra.py agora                          # sanity check
+python3 --version          # precisa de 3.9+
+python3 astra.py agora     # sanity check
 ```
+
+O script é autossuficiente: basta ter `astra.py` na pasta da skill (copie o
+arquivo, ou clone o repositório se tiver acesso). Não há `pip install`.
 
 Sempre invoque **pelo caminho do script** (`python3 "$SKILL_DIR/astra.py" …`),
 não por `./astra.py`: o cwd do agente costuma ser outro.
@@ -100,9 +102,10 @@ Dasha Vênus: 1987-09-12 → 2007-09-12 (em curso)
 ```
 
 - **Precisa de data + hora + local.** Sem `--lat/--lon` sai só Sol/Lua/védico, com
-  `ascendente: null` — peça a cidade ao usuário e converta você mesmo, mas
-  **confirme** as coordenadas: 4 min de erro na hora ≈ 1° no ascendente, e o
-  ascendente muda de signo a cada ~2 h.
+  `ascendente: null`; sem hora no argumento ele usa 12:00 e marca `aviso_hora`.
+  Peça a cidade ao usuário e converta você mesmo, mas **confirme** as
+  coordenadas: 4 min de erro na hora ≈ 1° no ascendente, e o ascendente muda de
+  signo a cada ~2 h.
 - O védico sai sempre junto (rótulo `védico`): zodíaco sideral **Lahiri**,
   `lagna` = ascendente sideral, casas por **signo inteiro** (padrão védico),
   `nakshatra`+`pada` e Vimshottari `dasha` derivados da Lua.
@@ -121,7 +124,7 @@ Todo comando aceita `--json`. Campos que interessam:
 | `agora` / `fase` | `quando`, `fase`, `emoji`, `signo_lua`, `signo_sol`, `iluminacao_pct`, `idade_dias`, `ciclo`, `longitude_lua`, `longitude_sol` |
 | `proximas` / `periodo` | lista de `{when, name, sign, jd, illumination}` |
 | `signo` | `instante`, `signo_lua`, `signo_sol`, `dia{signo_inicio, signo_fim, trocas[{quando, para}]}` |
-| `mapa` | `sol{tropical, vedico}`, `lua{tropical, vedico{nakshatra, pada}}`, `ascendente`, `mc`, `lagna`, `ayanamsa`, `dasha[{senhor, inicio, fim, corrente}]`, `aviso` |
+| `mapa` | `sol{tropical, vedico}`, `lua{tropical, vedico{nakshatra, pada}}`, `ascendente`, `mc`, `lagna`, `ayanamsa`, `dasha[{senhor, inicio, fim, corrente}]`, `local`, `aviso`, `aviso_hora` |
 
 Filtre (`jq`, `python -c`) em vez de despejar o JSON na resposta.
 
@@ -141,10 +144,9 @@ sideral/jyotish — a diferença é de ~24°.
 **Não faz** (não invente, diga que não cobre):
 
 - planetas além de Sol e Lua (Mercúrio…Plutão), retrógrados, aspectos,
-  trânsitos, mapas divisionais (D9 etc.) e casas Placidus;
-- eclipses, retrogradação e ascendente **sem** hora + local;
-- nascer/pôr da Lua, visibilidade, distância/perigeu, marés;
-- posições de outros planetas.
+  trânsitos, mapas divisionais (D9 etc.), casas Placidus;
+- eclipses, nascer/pôr da Lua, visibilidade, distância/perigeu, marés;
+- ascendente **sem** hora + local.
 
 ## Formato de resposta
 
@@ -165,11 +167,23 @@ nunca "lua em Aquário o dia todo".
   A diferença TT−UT (~70s) é irrelevante para uso civil.
 - O `frac` de `k` precisa de tolerância (`abs(frac) < 1e-9`), senão cai no ramo
   dos quartos e a data sai errada.
-- `data inválida` → use um dos formatos acima; `--hora` vai de 0 a 23.
+- `data inválida` → use um dos formatos acima; `hora inválida` → `--hora` vai de
+  0 a 23.
 - `mapa` com `--lat/--lon` fora do intervalo (-90..90 / -180..180) aborta com erro.
 - Ascendente perto dos polos (|lat| > 66°) fica mal condicionado: avise em vez de
   dar um número com confiança.
 - Não instale `ephem`/`skyfield` para "melhorar" — desnecessário.
+
+## Checklist antes de responder
+
+1. A pergunta é de **fase** (`agora`, `fase`, `proximas`, `periodo`) ou de
+   **signo/mapa** (`signo`, `mapa`)? Comando certo logo de cara.
+2. Rodei o comando ou estou lembrando de cor? Rode — números mudam de ano a ano.
+3. O fuso de quem perguntou é o mesmo que usei? Se não, passe `--tz`.
+4. Tem troca de signo no dia? Cheque `dia.trocas` antes de dizer "o dia todo".
+5. Se é mapa: tenho **hora** e **local** confirmados? Sem isso, diga o que falta.
+6. Estou inventando planeta, aspecto ou eclipse que a ferramenta não dá? Corte.
+7. A resposta tem o horário e o fuso, e **não** tem JSON cru?
 
 ## Verificação
 
