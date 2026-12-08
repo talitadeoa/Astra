@@ -1,8 +1,8 @@
 # astra
 
 Fase da Lua, signo lunar e um mapa básico do céu em qualquer data, num arquivo
-Python que só usa a biblioteca padrão. Sem `pip install`, sem arquivo de
-efeméride para baixar.
+Python que só usa a biblioteca padrão. Não precisa de `pip install` nem de
+arquivo de efeméride.
 
 O cálculo segue o Meeus (*Astronomical Algorithms*): capítulo 49 para as fases,
 capítulo 25 para as longitudes da Lua e do Sol.
@@ -53,8 +53,8 @@ Dasha Vênus: 1987-09-12 → 2007-09-12 (em curso)
 ```
 
 Ascendente precisa de hora e coordenadas. Sem elas o programa avisa e devolve
-`ascendente: null` em vez de chutar um número. Vale saber que quatro minutos de
-erro na hora dão perto de um grau no ascendente.
+`ascendente: null` em vez de chutar um número. Quatro minutos de erro na hora
+dão perto de um grau no ascendente.
 
 Ao lado do tropical sai a leitura védica: zodíaco sideral Lahiri, casas por
 signo inteiro, nakshatra com pada e Vimshottari dasha puxado da posição da Lua.
@@ -63,18 +63,17 @@ signo inteiro, nakshatra com pada e Vimshottari dasha puxado da posição da Lua
 
 Mercúrio a Plutão, retrógrados, aspectos, trânsitos, casas Placidus, mapas
 divisionais. Também não tem eclipse, nascer e pôr da Lua, distância ou marés.
-Se a pergunta depende disso, a resposta honesta é que esse script não cobre, não
-um número inventado.
+Se a pergunta depende disso, esse script não cobre.
 
 ## Precisão
 
 Comparei cinco mapas contra o Swiss Ephemeris: Sol até 0,8′, Lua até 1,5′,
-ascendente até 0,4′, MC até 0,2′, ayanamsa até 0,11″. É por isso que a saída
-mostra minuto de arco, e não segundo: segundo ali seria precisão falsa.
+ascendente até 0,4′, MC até 0,2′, ayanamsa até 0,11″. A saída mostra minuto de
+arco porque é essa a precisão real.
 
-Nas fases, a checagem é contra dois eventos de abril de 2024. A lua nova de
-08/04 saiu às 15:21 no publicado e 15:22 aqui; a cheia de 23/04 saiu 20:49 e
-20:50. Um minuto de diferença, dentro do esperado para a fórmula.
+Nas fases a checagem é contra dois eventos de abril de 2024. A lua nova de 08/04
+saiu às 15:21 no publicado e 15:22 aqui, e a cheia de 23/04 saiu 20:49 e 20:50.
+O erro de um minuto é o esperado para a fórmula.
 
 ## Como biblioteca
 
@@ -89,10 +88,9 @@ next_phases(6)          # [Phase(when, name, sign, jd, illumination), ...]
 
 ## Skill para agentes
 
-`SKILL.md` traz a versão para agente: qual comando responde cada tipo de
-pergunta, o contrato do JSON, o que a ferramenta não faz e um checklist antes de
-responder. Copie a pasta para o diretório de skills do seu agente.
+A versão para agente está em `SKILL.md`: copie a pasta para o diretório de
+skills do seu agente.
 
-O repositório ainda se chama `lua`; o projeto é `astra` desde a renomeação.
+O repo ainda se chama `lua`; o projeto virou `astra`.
 
 MIT.
